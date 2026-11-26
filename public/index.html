@@ -166,11 +166,10 @@ button.pastilla span { font-weight: 500; color: var(--tinta-tenue); }
 .barra { height: 6px; border-radius: var(--radio-pildora); background: var(--superficie); box-shadow: inset 0 0 0 1px var(--tarjeta-borde); overflow: hidden; flex: 0 0 72px; }
 .barra i { display: block; height: 100%; background: var(--turquesa-texto); }
 .paso { display: flex; gap: var(--esp-3); align-items: flex-start; padding: var(--esp-3) 0; border-top: 1px solid var(--tarjeta-borde); min-width: 0; }
-.paso input { width: 22px; height: 22px; margin: 1px 0 0; flex: none; accent-color: var(--turquesa-texto); }
-.caja { width: 20px; height: 20px; border: 1.5px solid var(--borde); border-radius: 4px; background: var(--superficie); flex: none; margin-top: 2px; display: grid; place-items: center; font: 700 13px/1 var(--sans); }
-.hecho > .caja, .paso.hecho .caja, .fl.hecho .caja { background: var(--turquesa-texto); border-color: var(--turquesa-texto); color: var(--sobre-turquesa); }
+.paso input { width: 24px; height: 24px; cursor: pointer; margin: 1px 0 0; flex: none; accent-color: var(--turquesa-texto); }
 .cuerpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--esp-2); }
-.tx { overflow-wrap: anywhere; }
+.tx { overflow-wrap: anywhere; cursor: pointer; padding: 1px 0; }
+.fl label.t { cursor: pointer; }
 .paso.hecho .tx { color: var(--tinta-tenue); text-decoration: line-through; }
 .q { flex: none; padding: 1px var(--esp-2); border-radius: 3px; background: var(--superficie); font: 600 13px/20px var(--sans); color: var(--tinta-suave); max-width: 40%; overflow-wrap: anywhere; }
 .mio .q { background: var(--turquesa-texto); color: var(--sobre-turquesa); }
@@ -201,7 +200,7 @@ button.pastilla span { font-weight: 500; color: var(--tinta-tenue); }
 .fl.t2 { padding-left: calc(var(--esp-6) + 6px); flex-wrap: nowrap; align-items: flex-start; gap: var(--esp-3); background: var(--superficie); }
 .fl.t2 .t { flex: 1 1 0; }
 .fl.t2.hecho .t { color: var(--tinta-tenue); text-decoration: line-through; }
-.fl input[type="checkbox"] { width: 22px; height: 22px; margin: 1px 0 0; flex: none; accent-color: var(--turquesa-texto); }
+.fl input[type="checkbox"] { width: 24px; height: 24px; cursor: pointer; margin: 1px 0 0; flex: none; accent-color: var(--turquesa-texto); }
 .quienes { font: 500 14px/20px var(--sans); color: var(--tinta-suave); }
 
 /* Campos */
@@ -377,7 +376,7 @@ dialog h2 { font: 400 28px/34px var(--serif); color: var(--turquesa-texto); }
   /* Cada cambio es una función que se aplica a los datos. Si alguien guardó antes,
      se traen sus datos y se vuelven a aplicar los cambios propios encima. */
   function cambiar(fn) {
-    if (!editando) return;
+    if (!clave) return;
     fn(datos); normalizar(datos);
     pendientes.push(fn);
     estadoGuardado = "Guardando…"; errorGuardado = false;
@@ -395,7 +394,7 @@ dialog h2 { font: 400 28px/34px var(--serif); color: var(--turquesa-texto); }
         version = r.version; datos.actualizado = foto.actualizado; conflictos = 0;
         pendientes.splice(0, enviados);
         estadoGuardado = pendientes.length ? "Guardando…" : "Guardado"; errorGuardado = false;
-        render();
+        if (!editando && !pendientes.length) avisar("Guardado."); else render();
         if (pendientes.length) guardar();
       } else if (r._estado === 409 && r.datos && conflictos < 5) {
         conflictos++;
@@ -408,14 +407,15 @@ dialog h2 { font: 400 28px/34px var(--serif); color: var(--turquesa-texto); }
         estadoGuardado = "Sin guardar: la clave cambió."; errorGuardado = true;
         render(); pedirClave("La clave del grupo cambió. Ingresá la nueva para guardar lo que hiciste.");
       } else if (r._estado === 413) {
-        estadoGuardado = "No se pudo guardar: el tablero es demasiado grande. Borrá proyectos viejos de «Hecho»."; errorGuardado = true; render();
+        estadoGuardado = "No se pudo guardar: el tablero es demasiado grande. Borrá proyectos viejos de «Hecho»."; errorGuardado = true; mostrarError();
       } else { throw new Error("estado " + r._estado); }
     }).catch(function () {
       guardando = false;
       estadoGuardado = "Sin conexión. Se vuelve a intentar en unos segundos."; errorGuardado = true;
-      render(); clearTimeout(temporizador); temporizador = setTimeout(guardar, 6000);
+      mostrarError(); clearTimeout(temporizador); temporizador = setTimeout(guardar, 6000);
     });
   }
+  function mostrarError() { if (editando) render(); else avisar(estadoGuardado); }
   window.addEventListener("beforeunload", function (e) { if (pendientes.length) { e.preventDefault(); e.returnValue = ""; } });
 
   /* Trae los cambios de otras personas cada medio minuto. */
@@ -443,10 +443,11 @@ dialog h2 { font: 400 28px/34px var(--serif); color: var(--turquesa-texto); }
   function botonCodigo(p) {
     return '<button class="pastilla" data-act="codigo" data-v="' + esc(p.codigo) + '" data-k="c' + p.id + '" aria-label="Copiar el código ' + esc(p.codigo) + ' para WhatsApp">' + esc(p.codigo) + " <span>Copiar</span></button>";
   }
+  /* Cualquiera puede tildar un paso: la primera vez en cada celular se pide la clave del grupo. */
   function casilla(p, t) {
-    if (editando) return '<input type="checkbox" data-act="tildar" data-p="' + p.id + '" data-t="' + t.id + '" data-k="t' + t.id + '" aria-label="Hecho: ' + esc(t.texto) + '"' + (t.hecho ? " checked" : "") + ">";
-    return '<span class="caja" aria-hidden="true">' + (t.hecho ? "✓" : "") + "</span>";
+    return '<input type="checkbox" id="chk-' + t.id + '" data-act="tildar" data-p="' + p.id + '" data-t="' + t.id + '" data-k="t' + t.id + '"' + (t.hecho ? " checked" : "") + (sinConexion ? " disabled" : "") + ">";
   }
+  function textoPaso(t, clase) { return '<label class="' + clase + '" for="chk-' + t.id + '">' + esc(t.texto) + "</label>"; }
   function tarjeta(p) {
     var a = area(p.area), h = "", total = p.tareas.length, ok = hechas(p);
     h += '<article class="proy ' + p.estado + '"><div class="proy-top">';
@@ -464,7 +465,7 @@ dialog h2 { font: 400 28px/34px var(--serif); color: var(--turquesa-texto); }
       h += '<details class="pasos" data-id="' + p.id + '"' + (abierto(p.id, false) ? " open" : "") + '><summary><span class="barra"><i style="width:' + Math.round(ok / total * 100) + '%"></i></span>' + "<span>" + ok + " de " + total + (total === 1 ? " paso" : " pasos") + "</span></summary><ul>";
       p.tareas.forEach(function (t) {
         h += '<li class="paso' + (t.hecho ? " hecho" : "") + (yo && t.quien === yo ? " mio" : "") + '">' + casilla(p, t);
-        h += '<div class="cuerpo"><span class="tx">' + esc(t.texto) + "</span>" + adjuntos(t.adj) + "</div>";
+        h += '<div class="cuerpo">' + textoPaso(t, "tx") + adjuntos(t.adj) + "</div>";
         h += (t.quien ? '<span class="q">' + esc(t.quien) + "</span>" : "") + "</li>";
       });
       h += "</ul></details>";
@@ -498,7 +499,7 @@ dialog h2 { font: 400 28px/34px var(--serif); color: var(--turquesa-texto); }
         if (editando) c += '<button class="enlace-btn" data-act="editar" data-id="' + p.id + '" data-k="e' + p.id + '">Cambiar</button>';
         c += "</li>";
         p.tareas.forEach(function (t) {
-          c += '<li class="fl t2' + (t.hecho ? " hecho" : "") + '">' + casilla(p, t) + '<span class="t">' + esc(t.texto) + "</span>" + (t.quien ? '<span class="quienes">' + esc(t.quien) + "</span>" : "") + "</li>";
+          c += '<li class="fl t2' + (t.hecho ? " hecho" : "") + '">' + casilla(p, t) + textoPaso(t, "t") + (t.quien ? '<span class="quienes">' + esc(t.quien) + "</span>" : "") + "</li>";
         });
       });
       h += seccion("t-" + (a.id || "sin"), a.nombre, ps.length, "", true, c + "</ul>");
@@ -604,13 +605,13 @@ dialog h2 { font: 400 28px/34px var(--serif); color: var(--turquesa-texto); }
     return (vacio ? '<option value="">' + vacio + "</option>" : "") + lista.map(function (o) { var v = o.id || o, n = o.nombre || o; return '<option value="' + esc(v) + '"' + (v === valor ? " selected" : "") + ">" + esc(n) + "</option>"; }).join("");
   }
 
-  function pedirClave(motivo) {
-    edit = { tipo: "clave", motivo: motivo || "", error: "", esperando: false };
+  function pedirClave(motivo, despues) {
+    edit = { tipo: "clave", motivo: motivo || "", error: "", esperando: false, despues: despues || null };
     pintarClave(); if (!dlg.open) dlg.showModal();
     var c = dlg.querySelector("#f-clave"); if (c) c.focus();
   }
   function pintarClave() {
-    var h = '<form id="f-cl"><h2>Editar el tablero</h2>';
+    var h = '<form id="f-cl"><h2>' + (edit.despues ? "Marcar el paso" : "Editar el tablero") + "</h2>";
     h += '<p class="bajada">' + esc(edit.motivo || "Para cambiar algo hace falta la clave del grupo. Se pide una sola vez en cada celular.") + "</p>";
     h += '<label class="campo">Clave del grupo<input class="in" id="f-clave" type="password" autocomplete="current-password" required></label>';
     if (edit.error) h += '<p class="error-campo" role="alert">' + esc(edit.error) + "</p>";
@@ -623,8 +624,10 @@ dialog h2 { font: 400 28px/34px var(--serif); color: var(--turquesa-texto); }
       if (!edit || edit.tipo !== "clave") return;
       edit.esperando = false;
       if (r._estado === 200) {
-        escribirLocal(CLAVE_LOCAL, valor); editando = true; dlg.close(); render();
+        var despues = edit.despues;
+        escribirLocal(CLAVE_LOCAL, valor); if (!despues) editando = true; dlg.close(); render();
         if (pendientes.length) guardar();
+        if (despues) despues();
         return;
       }
       clave = anterior;
@@ -878,7 +881,10 @@ dialog h2 { font: 400 28px/34px var(--serif); color: var(--turquesa-texto); }
   app.addEventListener("change", function (ev) {
     var c = ev.target; if (c.dataset.act !== "tildar") return;
     var pid = c.dataset.p, tid = c.dataset.t, val = c.checked;
-    cambiar(function (d) { var p = porId(d.proyectos, pid), t = p && porId(p.tareas, tid); if (t) t.hecho = val; });
+    var marcar = function () { cambiar(function (d) { var p = porId(d.proyectos, pid), t = p && porId(p.tareas, tid); if (t) t.hecho = val; }); };
+    if (clave) { marcar(); return; }
+    c.checked = !val;
+    pedirClave("Para marcar pasos como hechos hace falta la clave del grupo. Se pide una sola vez en cada celular.", marcar);
   });
   app.addEventListener("toggle", function (ev) {
     var el = ev.target, id = el.dataset && el.dataset.id; if (!id) return;
