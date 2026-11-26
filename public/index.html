@@ -82,6 +82,7 @@ a { color: var(--turquesa-texto); }
 
 /* Barra de herramientas: vista, filtro y edición sobre una franja celeste */
 .barra-h { display: flex; flex-direction: column; gap: var(--esp-3); padding: var(--esp-4); background: var(--celeste); border-radius: var(--radio-tarjeta); }
+.acciones-tablero { padding-top: var(--esp-3); border-top: 1px solid var(--linea); }
 .controles { display: flex; flex-wrap: wrap; gap: var(--esp-3); align-items: center; }
 .seg { display: inline-flex; padding: 3px; gap: 3px; background: var(--superficie); border: 1.5px solid var(--borde); border-radius: var(--radio-control); }
 .seg button { min-height: 42px; padding: 0 var(--esp-4); border: 0; border-radius: 3px; background: transparent; color: var(--tinta-suave); font: 600 15px/20px var(--sans); cursor: pointer; transition: background-color .2s ease, color .2s ease; }
@@ -91,16 +92,14 @@ a { color: var(--turquesa-texto); }
 .ver b { color: var(--turquesa-texto); font-weight: 700; }
 .ver::after { content: "  ▾"; color: var(--turquesa-texto); }
 .ver[aria-expanded="true"]::after { content: "  ▴"; }
-.editar-btn { margin-left: auto; }
+.editar-tarjeta { margin-left: auto; }
+.editar-fila { min-height: 44px; padding: var(--esp-2) 0; font-size: 15px; }
 .quien { display: flex; flex-direction: column; gap: var(--esp-2); }
 .chips { display: flex; flex-wrap: wrap; gap: var(--esp-2); }
 .chip { min-height: 44px; padding: 0 var(--esp-4); border: 1.5px solid var(--borde); border-radius: var(--radio-pildora); background: var(--superficie); color: var(--tinta);
   font: 600 15px/20px var(--sans); cursor: pointer; transition: background-color .2s ease; }
 .chip:hover { border-color: var(--turquesa-texto); }
 .chip[aria-pressed="true"] { background: var(--turquesa-texto); border-color: var(--turquesa-texto); color: var(--sobre-turquesa); }
-.edicion { display: flex; flex-direction: column; gap: var(--esp-2); padding-top: var(--esp-3); border-top: 1px solid var(--linea); }
-.guardado { font: 500 15px/21px var(--sans); color: var(--tinta-suave); }
-.guardado.error { color: var(--critico); }
 
 /* Secciones plegables */
 main { display: flex; flex-direction: column; gap: var(--esp-5); }
@@ -273,7 +272,7 @@ dialog h2 { font: 400 28px/34px var(--serif); color: var(--turquesa-texto); }
   /* ---------- Estado ---------- */
   var app = document.getElementById("app");
   var datos = null, version = 0, sinConexion = false;
-  var clave = leerLocal(CLAVE_LOCAL), editando = false;
+  var clave = leerLocal(CLAVE_LOCAL);
   var pendientes = [], guardando = false, temporizador = 0, conflictos = 0, estadoGuardado = "", errorGuardado = false;
   var yo = leerLocal(CLAVE_YO), vista = leerLocal(CLAVE_VISTA) === "lista" ? "lista" : "tablero", quienAbierto = false;
   var plegado = leerPlegado(), aviso = "", avisoT = 0, textoWa = "", edit = null;
@@ -394,7 +393,7 @@ dialog h2 { font: 400 28px/34px var(--serif); color: var(--turquesa-texto); }
         version = r.version; datos.actualizado = foto.actualizado; conflictos = 0;
         pendientes.splice(0, enviados);
         estadoGuardado = pendientes.length ? "Guardando…" : "Guardado"; errorGuardado = false;
-        if (!editando && !pendientes.length) avisar("Guardado."); else render();
+        if (!pendientes.length) avisar("Guardado."); else render();
         if (pendientes.length) guardar();
       } else if (r._estado === 409 && r.datos && conflictos < 5) {
         conflictos++;
@@ -405,7 +404,7 @@ dialog h2 { font: 400 28px/34px var(--serif); color: var(--turquesa-texto); }
       } else if (r._estado === 401) {
         clave = ""; escribirLocal(CLAVE_LOCAL, "");
         estadoGuardado = "Sin guardar: la clave cambió."; errorGuardado = true;
-        render(); pedirClave("La clave del grupo cambió. Ingresá la nueva para guardar lo que hiciste.");
+        render(); pedirClave("La clave del grupo cambió. Ingresá la nueva para guardar lo que hiciste.", guardar);
       } else if (r._estado === 413) {
         estadoGuardado = "No se pudo guardar: el tablero es demasiado grande. Borrá proyectos viejos de «Hecho»."; errorGuardado = true; mostrarError();
       } else { throw new Error("estado " + r._estado); }
@@ -415,7 +414,7 @@ dialog h2 { font: 400 28px/34px var(--serif); color: var(--turquesa-texto); }
       mostrarError(); clearTimeout(temporizador); temporizador = setTimeout(guardar, 6000);
     });
   }
-  function mostrarError() { if (editando) render(); else avisar(estadoGuardado); }
+  function mostrarError() { avisar(estadoGuardado); }
   window.addEventListener("beforeunload", function (e) { if (pendientes.length) { e.preventDefault(); e.returnValue = ""; } });
 
   /* Trae los cambios de otras personas cada medio minuto. */
@@ -440,6 +439,10 @@ dialog h2 { font: 400 28px/34px var(--serif); color: var(--turquesa-texto); }
       return '<a class="link" href="' + esc(urlSegura(a.url)) + '" target="_blank" rel="noopener noreferrer">' + n + "</a>";
     }).join("") + "</div>";
   }
+  function bloqueo() { return sinConexion ? " disabled" : ""; }
+  function botonEditar(p, clase) {
+    return '<button class="' + clase + '" data-act="editar" data-id="' + p.id + '" data-k="e' + p.id + '" aria-label="Editar ' + esc(p.titulo) + '"' + bloqueo() + ">Editar</button>";
+  }
   function botonCodigo(p) {
     return '<button class="pastilla" data-act="codigo" data-v="' + esc(p.codigo) + '" data-k="c' + p.id + '" aria-label="Copiar el código ' + esc(p.codigo) + ' para WhatsApp">' + esc(p.codigo) + " <span>Copiar</span></button>";
   }
@@ -457,7 +460,7 @@ dialog h2 { font: 400 28px/34px var(--serif); color: var(--turquesa-texto); }
       h += venc ? '<span class="estado vencido">Venció el ' + esc(fechaLinda(p.fecha)) + "</span>" : '<span class="pastilla">' + esc(fechaLinda(p.fecha)) + "</span>";
     }
     h += "</div><h3>" + esc(p.titulo) + "</h3>";
-    h += '<div class="etiquetas">' + estadoHtml(p.estado) + botonCodigo(p) + "</div>";
+    h += '<div class="etiquetas">' + estadoHtml(p.estado) + botonCodigo(p) + botonEditar(p, "btn chico editar-tarjeta") + "</div>";
     h += p.resp.length ? '<p class="resp">A cargo de ' + esc(nombres(p.resp)) + "</p>" : '<p class="resp falta">Todavía sin responsable</p>';
     if (p.nota) h += '<p class="dato"><b>' + (p.estado === "trabado" ? "Necesita:" : "Nota:") + "</b> " + esc(p.nota) + "</p>";
     h += adjuntos(p.adj);
@@ -470,7 +473,6 @@ dialog h2 { font: 400 28px/34px var(--serif); color: var(--turquesa-texto); }
       });
       h += "</ul></details>";
     }
-    if (editando) h += '<div class="fila"><button class="btn chico" data-act="editar" data-id="' + p.id + '" data-k="e' + p.id + '">Cambiar</button></div>';
     return h + "</article>";
   }
   function idea(p) {
@@ -478,7 +480,7 @@ dialog h2 { font: 400 28px/34px var(--serif); color: var(--turquesa-texto); }
     if (p.nota) h += '<p class="dato">' + esc(p.nota) + "</p>";
     if (p.resp.length) h += '<p class="nota">Propuesta de ' + esc(nombres(p.resp)) + "</p>";
     h += adjuntos(p.adj);
-    if (editando) h += '<div class="fila"><button class="btn chico" data-act="promover" data-id="' + p.id + '" data-k="pr' + p.id + '">Pasar a proyecto</button><button class="enlace-btn" data-act="editar" data-id="' + p.id + '" data-k="e' + p.id + '">Cambiar</button></div>';
+    h += '<div class="fila"><button class="btn chico" data-act="promover" data-id="' + p.id + '" data-k="pr' + p.id + '"' + bloqueo() + '>Pasar a proyecto</button>' + botonEditar(p, "enlace-btn") + "</div>";
     return h + "</li>";
   }
   /* Sección plegable. Cada persona ve sus secciones abiertas o cerradas como las dejó. */
@@ -496,7 +498,7 @@ dialog h2 { font: 400 28px/34px var(--serif); color: var(--turquesa-texto); }
       ps.forEach(function (p) {
         c += '<li class="fl p ' + p.estado + '"><span class="t">' + esc(p.titulo) + "</span>" + estadoHtml(p.estado);
         if (p.resp.length) c += '<span class="quienes">' + esc(nombres(p.resp)) + "</span>";
-        if (editando) c += '<button class="enlace-btn" data-act="editar" data-id="' + p.id + '" data-k="e' + p.id + '">Cambiar</button>';
+        c += botonEditar(p, "enlace-btn editar-fila");
         c += "</li>";
         p.tareas.forEach(function (t) {
           c += '<li class="fl t2' + (t.hecho ? " hecho" : "") + '">' + casilla(p, t) + textoPaso(t, "t") + (t.quien ? '<span class="quienes">' + esc(t.quien) + "</span>" : "") + "</li>";
@@ -517,9 +519,9 @@ dialog h2 { font: 400 28px/34px var(--serif); color: var(--turquesa-texto); }
     });
     if (!hay) h += '<p class="vacio">' + (yo ? "No hay nada a nombre de " + esc(yo) + " por ahora. Elegí «Todos» para ver el tablero completo." : "Todavía no hay proyectos cargados. Cuando surja algo en el grupo, se anota acá.") + "</p>";
     var ideas = visibles("ideas");
-    if (ideas.length || editando) {
+    if (ideas.length || !sinConexion) {
       var c = '<p class="bajada">Propuestas para charlar más adelante. Cuando el grupo decide hacer una, pasa a ser proyecto.</p>';
-      if (editando) c += '<form class="anotar" id="f-idea"><input class="in" id="idea-nueva" data-k="idea-nueva" maxlength="120" aria-label="Idea nueva" placeholder="Anotar una idea"><button class="btn">Anotar</button></form>';
+      if (!sinConexion) c += '<form class="anotar" id="f-idea"><input class="in" id="idea-nueva" data-k="idea-nueva" maxlength="120" aria-label="Idea nueva" placeholder="Anotar una idea"><button class="btn">Anotar</button></form>';
       if (ideas.length) c += '<ul class="ideas">' + ideas.map(idea).join("") + "</ul>";
       h += seccion("e-ideas", "Ideas guardadas", ideas.length, "ideas", true, c);
     }
@@ -539,7 +541,6 @@ dialog h2 { font: 400 28px/34px var(--serif); color: var(--turquesa-texto); }
     h += '<button data-act="vista" data-v="tablero" data-k="v-tablero" aria-pressed="' + (vista !== "lista") + '">Por estado</button>';
     h += '<button data-act="vista" data-v="lista" data-k="v-lista" aria-pressed="' + (vista === "lista") + '">Por tipo</button></div>';
     if (datos.personas.length) h += '<button class="ver" data-act="quien" data-k="quien" aria-expanded="' + quienAbierto + '">Viendo: <b>' + (yo ? esc(yo) : "Todos") + "</b></button>";
-    if (!editando) h += '<button class="btn editar-btn" data-act="entrar" data-k="entrar"' + (sinConexion ? " disabled" : "") + ">Editar</button>";
     h += "</div>";
     if (datos.personas.length && quienAbierto) {
       h += '<nav class="quien" aria-label="Elegir persona"><p class="ayuda">Tocá un nombre para ver solo lo suyo.</p><div class="chips">';
@@ -547,12 +548,8 @@ dialog h2 { font: 400 28px/34px var(--serif); color: var(--turquesa-texto); }
       datos.personas.forEach(function (n) { h += '<button class="chip" data-act="yo" data-v="' + esc(n) + '" data-k="yo-' + esc(n) + '" aria-pressed="' + (yo === n) + '">' + esc(n) + "</button>"; });
       h += "</div></nav>";
     }
-    if (editando) {
-      h += '<div class="edicion"><div class="fila"><button class="btn pri" data-act="nuevo" data-k="nuevo">Nuevo proyecto</button>';
-      h += '<button class="btn" data-act="ajustes" data-k="ajustes">Personas y tipos</button>';
-      h += '<button class="enlace-btn" data-act="salir" data-k="salir">Terminar de editar</button></div>';
-      h += '<p class="guardado' + (errorGuardado ? " error" : "") + '" role="status">' + esc(estadoGuardado || "Los cambios se guardan solos.") + "</p></div>";
-    }
+    h += '<div class="fila acciones-tablero"><button class="btn pri" data-act="nuevo" data-k="nuevo"' + bloqueo() + '>Nuevo proyecto</button>';
+    h += '<button class="enlace-btn" data-act="ajustes" data-k="ajustes"' + bloqueo() + ">Personas y tipos</button></div>";
     h += "</section>";
 
     h += "<main>" + (vista === "lista" ? listaPorTipo() : tablero()) + "</main>";
@@ -600,18 +597,20 @@ dialog h2 { font: 400 28px/34px var(--serif); color: var(--turquesa-texto); }
 
   /* ---------- Diálogos ---------- */
   var dlg = document.createElement("dialog"); document.body.appendChild(dlg);
-  dlg.addEventListener("close", function () { edit = null; dlg.innerHTML = ""; });
+  dlg.addEventListener("close", function () { if (dlg.open) return; edit = null; dlg.innerHTML = ""; });
   function opciones(lista, valor, vacio) {
     return (vacio ? '<option value="">' + vacio + "</option>" : "") + lista.map(function (o) { var v = o.id || o, n = o.nombre || o; return '<option value="' + esc(v) + '"' + (v === valor ? " selected" : "") + ">" + esc(n) + "</option>"; }).join("");
   }
 
+  /* Todo lo que cambia el tablero pasa por acá: si el celular no tiene la clave, se pide una vez y se sigue. */
+  function conClave(fn) { if (clave) fn(); else pedirClave("", fn); }
   function pedirClave(motivo, despues) {
     edit = { tipo: "clave", motivo: motivo || "", error: "", esperando: false, despues: despues || null };
     pintarClave(); if (!dlg.open) dlg.showModal();
     var c = dlg.querySelector("#f-clave"); if (c) c.focus();
   }
   function pintarClave() {
-    var h = '<form id="f-cl"><h2>' + (edit.despues ? "Marcar el paso" : "Editar el tablero") + "</h2>";
+    var h = '<form id="f-cl"><h2>Clave del grupo</h2>';
     h += '<p class="bajada">' + esc(edit.motivo || "Para cambiar algo hace falta la clave del grupo. Se pide una sola vez en cada celular.") + "</p>";
     h += '<label class="campo">Clave del grupo<input class="in" id="f-clave" type="password" autocomplete="current-password" required></label>';
     if (edit.error) h += '<p class="error-campo" role="alert">' + esc(edit.error) + "</p>";
@@ -625,7 +624,7 @@ dialog h2 { font: 400 28px/34px var(--serif); color: var(--turquesa-texto); }
       edit.esperando = false;
       if (r._estado === 200) {
         var despues = edit.despues;
-        escribirLocal(CLAVE_LOCAL, valor); if (!despues) editando = true; dlg.close(); render();
+        escribirLocal(CLAVE_LOCAL, valor); dlg.close(); render();
         if (pendientes.length) guardar();
         if (despues) despues();
         return;
@@ -852,12 +851,10 @@ dialog h2 { font: 400 28px/34px var(--serif); color: var(--turquesa-texto); }
     if (a === "vista") { vista = b.dataset.v; escribirLocal(CLAVE_VISTA, vista); render(); }
     else if (a === "quien") { quienAbierto = !quienAbierto; render(); }
     else if (a === "yo") { yo = b.dataset.v; quienAbierto = false; textoWa = ""; escribirLocal(CLAVE_YO, yo); render(); }
-    else if (a === "entrar") { if (clave) { editando = true; render(); } else pedirClave(); }
-    else if (a === "salir") { editando = false; render(); }
-    else if (a === "nuevo") abrirProyecto(null);
-    else if (a === "editar") abrirProyecto(b.dataset.id);
-    else if (a === "promover") { var id = b.dataset.id; cambiar(function (d) { var p = porId(d.proyectos, id); if (p) p.estado = "decidido"; }); avisar("Pasó a «Decidido, por arrancar»."); }
-    else if (a === "ajustes") { edit = { tipo: "aj", enlace: datos.enlace || "", personas: datos.personas.slice(), areas: copia(datos.areas) }; pintarAjustes(); dlg.showModal(); }
+    else if (a === "nuevo") conClave(function () { abrirProyecto(null); });
+    else if (a === "editar") { var pe = b.dataset.id; conClave(function () { abrirProyecto(pe); }); }
+    else if (a === "promover") { var id = b.dataset.id; conClave(function () { cambiar(function (d) { var p = porId(d.proyectos, id); if (p) p.estado = "decidido"; }); avisar("Pasó a «Decidido, por arrancar»."); }); }
+    else if (a === "ajustes") conClave(function () { edit = { tipo: "aj", enlace: datos.enlace || "", personas: datos.personas.slice(), areas: copia(datos.areas) }; pintarAjustes(); dlg.showModal(); });
     else if (a === "codigo") {
       var c = b.dataset.v;
       copiarTexto(c, function () { avisar("Código " + c + " copiado. Pegalo en el mensaje de WhatsApp."); }, function () { avisar("El código es " + c + ". Escribilo en el mensaje de WhatsApp."); });
@@ -872,11 +869,13 @@ dialog h2 { font: 400 28px/34px var(--serif); color: var(--turquesa-texto); }
   app.addEventListener("submit", function (ev) {
     ev.preventDefault();
     var c = app.querySelector("#idea-nueva"), t = c && c.value.trim();
-    if (!t || !editando) return;
+    if (!t) return;
     var nueva = { id: uid(), titulo: t, codigo: "", estado: "ideas", area: "", resp: [], fecha: "", nota: "", tareas: [], adj: [] };
-    plegado["e-ideas"] = true;
-    cambiar(function (d) { if (!porId(d.proyectos, nueva.id)) d.proyectos.push(copia(nueva)); });
-    var n = app.querySelector("#idea-nueva"); if (n) n.focus();
+    conClave(function () {
+      plegado["e-ideas"] = true;
+      cambiar(function (d) { if (!porId(d.proyectos, nueva.id)) d.proyectos.push(copia(nueva)); });
+      var n = app.querySelector("#idea-nueva"); if (n) { n.value = ""; n.focus(); }
+    });
   });
   app.addEventListener("change", function (ev) {
     var c = ev.target; if (c.dataset.act !== "tildar") return;
@@ -884,7 +883,7 @@ dialog h2 { font: 400 28px/34px var(--serif); color: var(--turquesa-texto); }
     var marcar = function () { cambiar(function (d) { var p = porId(d.proyectos, pid), t = p && porId(p.tareas, tid); if (t) t.hecho = val; }); };
     if (clave) { marcar(); return; }
     c.checked = !val;
-    pedirClave("Para marcar pasos como hechos hace falta la clave del grupo. Se pide una sola vez en cada celular.", marcar);
+    pedirClave("", marcar);
   });
   app.addEventListener("toggle", function (ev) {
     var el = ev.target, id = el.dataset && el.dataset.id; if (!id) return;
